@@ -1,0 +1,20 @@
+#!/command/with-contenv bashio
+
+CONFIG_PATH=/data/options.json
+API_KEY=$(jq --raw-output '.api_key' "${CONFIG_PATH}")
+STOP_IDS_COUNT=$(jq '.stop_ids | length' "${CONFIG_PATH}")
+
+if [ -z "${API_KEY}" ] || [ "${API_KEY}" = "null" ]; then
+    bashio::log.fatal "No api_key configured. Add your NTA API key in the addon configuration and restart."
+    bashio::app.stop
+    exit 0
+fi
+
+if [ "${STOP_IDS_COUNT}" -eq 0 ]; then
+    bashio::log.fatal "No stop_ids configured. Add at least one stop_id in the addon configuration and restart."
+    bashio::app.stop
+    exit 0
+fi
+
+bashio::log.info "Starting TFI GTFS..."
+exec python3 /app/main.py
