@@ -1,10 +1,10 @@
 """
 TFI GTFS addon.
 
-Fetches real-time bus/Luas/rail arrival predictions from the NTA (National
-Transport Authority, Ireland) GTFS-Realtime feed, resolves them against the
-static GTFS timetable to get clock times and route names, and publishes one
-MQTT sensor per configured stop_id via Home Assistant MQTT discovery.
+Fetches real-time bus arrival predictions from the NTA (National Transport
+Authority, Ireland) GTFS-Realtime feed, resolves them against the static
+GTFS timetable to get clock times and route names, and publishes one MQTT
+sensor per configured stop_id via Home Assistant MQTT discovery.
 
 Attribution: data provided by the National Transport Authority (NTA) and
 Transport for Ireland (TFI) open data program.

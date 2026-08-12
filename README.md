@@ -136,58 +136,91 @@ Note: only **one** realtime request is made per poll regardless of how many
 > (lowercased, e.g. `sensor.tfi_gtfs_8220db004320`).
 
 The sensor's state is just the next arrival's timestamp; the full list of
-upcoming arrivals lives in its `upcoming` attribute. A built-in **Markdown**
-card renders that list as a styled table (plain HTML with inline CSS - no
-HACS card needed):
+upcoming arrivals lives in its `upcoming` attribute. This card requires the
+[html-template-card](https://github.com/PiotrMachowski/lovelace-html-template-card)
+custom card from HACS (the same one used by
+[LeapCard Balance](https://github.com/maroliar/ha-addon-leapcard-balance)):
 
 ```yaml
-type: markdown
-title: Heuston Station (4320)
-content: |
-  {% set arrivals = state_attr('sensor.tfi_gtfs_8220db004320', 'upcoming') %}
-  {% if arrivals %}
-  <table style="width:100%; border-collapse:collapse; font-size:14px;">
-    <tr style="background:#00505e; color:#fff;">
-      <th style="padding:6px 8px; text-align:left;">Route</th>
-      <th style="padding:6px 8px; text-align:left;">Destination</th>
-      <th style="padding:6px 8px; text-align:left;">ETA</th>
-      <th style="padding:6px 8px; text-align:left;">Status</th>
-    </tr>
-    {% for a in arrivals %}
-    <tr style="border-bottom:1px solid var(--divider-color, #444);">
-      <td style="padding:6px 8px;"><b>{{ a.route }}</b></td>
-      <td style="padding:6px 8px;">{{ a.headsign }}</td>
-      <td style="padding:6px 8px;">{{ a.minutes_until }} min</td>
-      <td style="padding:6px 8px;{% if a.delay_minutes > 0 %} color:#ffc400;{% elif a.delay_minutes < 0 %} color:#4fc3f7;{% else %} color:#4caf50;{% endif %}">
-        {% if a.delay_minutes > 0 %}+{{ a.delay_minutes }} min{% elif a.delay_minutes < 0 %}{{ a.delay_minutes }} min{% else %}on time{% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  No upcoming arrivals.
-  {% endif %}
-
-  {% set next_update = state_attr('sensor.tfi_gtfs_8220db004320', 'next_update') %}
-  {% if next_update %}
-  *Next refresh: {{ as_timestamp(next_update) | timestamp_custom('%H:%M:%S') }}*
-  {% endif %}
+type: grid
+cards:
+  - type: custom:html-template-card
+    ignore_line_breaks: true
+    entities:
+      - sensor.tfi_gtfs_8220db004320
+    content: >
+      <style>
+        body { font-family: sans-serif; padding: 20px; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        th { background-color: #1976D2; color: white; }
+        h2 { margin-bottom: 0.2em; }
+        p { margin: 0.2em 0; }
+      </style>
+      <h2>{{ state_attr('sensor.tfi_gtfs_8220db004320', 'stop_name') }} ({{ state_attr('sensor.tfi_gtfs_8220db004320', 'stop_code') }})</h2>
+      {%- set next_update = state_attr('sensor.tfi_gtfs_8220db004320', 'next_update') %}
+      <p><strong>Next update: </strong>{{ as_timestamp(next_update) | timestamp_custom('%H:%M:%S') if next_update else 'unknown' }}</p>
+      {%- set arrivals = state_attr('sensor.tfi_gtfs_8220db004320', 'upcoming') %}
+      {% if arrivals %}
+        <table>
+          <thead>
+            <tr>
+              <th>Route</th><th>Destination</th><th>ETA</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in arrivals %}
+            <tr>
+              <td><b>{{ a.route }}</b></td>
+              <td>{{ a.headsign }}</td>
+              <td>{{ a.minutes_until }} min</td>
+              <td>{% if a.delay_minutes > 0 %}+{{ a.delay_minutes }} min{% elif a.delay_minutes < 0 %}{{ a.delay_minutes }} min{% else %}on time{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p style="text-align:center;">No upcoming arrivals</p>
+      {% endif %}
+    column_span: 1
 ```
 
-`var(--divider-color, #444)` picks up Home Assistant's own theme divider
-color when available, so the row borders look right in both light and dark
-themes instead of being hardcoded to one.
+Add one more entry under `cards:` (with its own `entities:`/`content:`,
+pointed at a different `sensor.tfi_gtfs_<stop_id>`) for each additional
+stop you want side by side in the same grid.
 
-`content: |` (not `>`) matters here — YAML's `>` folds single newlines into
-spaces, which would collapse the whole table onto one line before Jinja
-even sees it. `|` preserves line breaks so each table row renders on its
-own line.
+`content: >` (not `|`) is fine here, unlike a Markdown card - raw HTML
+doesn't depend on preserved line breaks to render correctly, so YAML's
+folded style works.
+
+`minutes_until` is a snapshot from the add-on's last poll, not a live
+countdown - it only changes when the add-on polls again (every
+`update_interval_seconds`). This is deliberate: a countdown that ticks down
+on its own between polls would be extrapolating ("nothing has changed since
+we last asked the NTA"), which silently breaks the moment a bus actually
+gets held up by traffic, a diversion, or anything else that changes its
+real-world delay between polls - the display would keep counting down to
+"0 min" as if arrival were guaranteed, even though the add-on has no way of
+knowing that until its next poll. Showing the last known value as-is, and
+letting `next_update` tell you how fresh it is, is more honest about what
+the add-on actually knows.
 
 `next_update` (and `upcoming`) only exist as attributes after the add-on's
 first successful publish, so guard each `state_attr()` lookup with an
-`{% if %}` rather than assuming it's always present — otherwise Jinja
+`{% if %}` rather than assuming it's always present - otherwise Jinja
 functions like `as_timestamp()` raise an error on `None` instead of quietly
 returning it.
+
+> **Tip:** `upcoming` is republished on every poll, which the
+> [recorder](https://www.home-assistant.io/integrations/recorder/) will
+> snapshot as attribute history each time. If you'd rather not grow your
+> database with repeated copies of the same list, exclude each stop sensor:
+> ```yaml
+> recorder:
+>   exclude:
+>     entities:
+>       - sensor.tfi_gtfs_8220db004320
+> ```
 
 ## Known limitations
 
@@ -202,6 +235,14 @@ returning it.
   night or well ahead of the scheduled time). TFI's own site falls back to
   showing the plain timetable in that case; this add-on doesn't yet -
   tracked below under Roadmap.
+- ETAs can be a minute or two behind TFI's own live departures page. TFI's
+  site checks for updates every 30 seconds; this add-on checks every 60-90+
+  seconds (however you've configured `update_interval_seconds`) because the
+  NTA's Fair Usage Policy limits how often a single API key can ask for
+  fresh data - and the displayed ETA is the exact value from that last
+  check, not a live-ticking countdown (see the note on `minutes_until` in
+  the dashboard card section for why). Check the `next_update` time to see
+  how fresh the current numbers are.
 
 ## Roadmap
 
@@ -209,6 +250,9 @@ returning it.
       [Finding your stop](#finding-your-stop))
 - [ ] Fall back to the plain static timetable for scheduled departures that
       don't yet have real-time data, matching TFI's own site
+- [ ] Configurable log level (debug/info/warning/error), so a user
+      troubleshooting an issue can turn on more detailed logging without
+      needing a custom build
 
 ## License
 

@@ -1,7 +1,7 @@
 name: "TFI GTFS"
-version: "0.1.0"
+version: "0.1.1"
 slug: "tfi_gtfs"
-description: "Track real-time NTA/TFI bus arrivals for specific stops."
+description: "Track real-time NTA/TFI bus arrivals for specific stops"
 url: "https://github.com/maroliar/ha-addon-tfi-gtfs"
 arch:
   - amd64
