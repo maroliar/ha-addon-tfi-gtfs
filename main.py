@@ -31,7 +31,7 @@ STATIC_GTFS_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_Real
 
 STATIC_REFRESH_SECONDS = 24 * 3600  # NTA revises schedules/trip_ids often enough that a week-old cache silently drops some stops' realtime matches
 MAX_UPCOMING = 5  # how many upcoming arrivals to keep per stop
-STALE_THRESHOLD_MINUTES = -2  # drop arrivals older than this (feed reporting lag)
+STALE_THRESHOLD_MINUTES = 0  # drop arrivals once their predicted time has passed
 
 DUBLIN_TZ = ZoneInfo("Europe/Dublin")
 
