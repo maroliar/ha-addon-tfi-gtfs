@@ -1,10 +1,10 @@
 """
 TFI GTFS addon.
 
-Fetches real-time bus arrival predictions from the NTA (National Transport
-Authority, Ireland) GTFS-Realtime feed, resolves them against the static
-GTFS timetable to get clock times and route names, and publishes one MQTT
-sensor per configured stop_id via Home Assistant MQTT discovery.
+Fetches real-time bus/Luas/rail arrival predictions from the NTA (National
+Transport Authority, Ireland) GTFS-Realtime feed, resolves them against the
+static GTFS timetable to get clock times and route names, and publishes one
+MQTT sensor per configured stop_id via Home Assistant MQTT discovery.
 
 Attribution: data provided by the National Transport Authority (NTA) and
 Transport for Ireland (TFI) open data program.
@@ -31,7 +31,7 @@ STATIC_GTFS_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_Real
 
 STATIC_REFRESH_SECONDS = 24 * 3600  # NTA revises schedules/trip_ids often enough that a week-old cache silently drops some stops' realtime matches
 MAX_UPCOMING = 5  # how many upcoming arrivals to keep per stop
-STALE_THRESHOLD_MINUTES = 0  # drop arrivals once their predicted time has passed
+STALE_THRESHOLD_MINUTES = -2  # drop arrivals older than this (feed reporting lag)
 
 DUBLIN_TZ = ZoneInfo("Europe/Dublin")
 
@@ -82,22 +82,58 @@ def parse_gtfs_time(time_str: str) -> timedelta:
     return timedelta(hours=h, minutes=m, seconds=s)
 
 
+STATIC_ZIP_STAMP_PATH = STATIC_ZIP_PATH + ".stamp"
+
+
+def get_remote_static_gtfs_stamp() -> str | None:
+    """Cheap staleness check via HTTP HEAD (no body download): returns the
+    NTA's Last-Modified (falling back to ETag) for the static GTFS zip, or
+    None if it can't be determined (e.g. a transient network error)."""
+    try:
+        resp = requests.head(STATIC_GTFS_URL, timeout=15, allow_redirects=True)
+        resp.raise_for_status()
+        return resp.headers.get("Last-Modified") or resp.headers.get("ETag")
+    except requests.exceptions.RequestException:
+        return None
+
+
 def ensure_static_gtfs() -> bool:
-    """Downloads the static GTFS zip if missing or older than the refresh
-    window. Returns True if a fresh copy was downloaded."""
+    """Downloads the static GTFS zip if missing, or if the NTA has published
+    a newer one. The NTA appears to regenerate the static feed multiple
+    times a day (observed: trip_ids that matched the realtime feed stopped
+    matching within hours), so staleness is checked on every call via a
+    lightweight HEAD request comparing Last-Modified/ETag, rather than
+    trusting a fixed refresh interval. Returns True if a fresh copy was
+    downloaded."""
     if os.path.exists(STATIC_ZIP_PATH):
-        age = time.time() - os.path.getmtime(STATIC_ZIP_PATH)
-        if age < STATIC_REFRESH_SECONDS:
-            return False
+        remote_stamp = get_remote_static_gtfs_stamp()
+        if remote_stamp is not None:
+            local_stamp = None
+            if os.path.exists(STATIC_ZIP_STAMP_PATH):
+                with open(STATIC_ZIP_STAMP_PATH, encoding="utf-8") as f:
+                    local_stamp = f.read().strip()
+            if remote_stamp == local_stamp:
+                return False
+        else:
+            # HEAD failed (transient network issue) - fall back to the
+            # zip's own age so a single hiccup doesn't force a redownload
+            # on every poll.
+            age = time.time() - os.path.getmtime(STATIC_ZIP_PATH)
+            if age < STATIC_REFRESH_SECONDS:
+                return False
 
     log("Downloading static GTFS data from TFI (this can take a minute)...")
     resp = http_get(STATIC_GTFS_URL, stream=True, timeout=120)
+    remote_stamp = resp.headers.get("Last-Modified") or resp.headers.get("ETag")
 
     tmp_path = STATIC_ZIP_PATH + ".tmp"
     with open(tmp_path, "wb") as f:
         for chunk in resp.iter_content(chunk_size=1024 * 1024):
             f.write(chunk)
     os.replace(tmp_path, STATIC_ZIP_PATH)
+    if remote_stamp:
+        with open(STATIC_ZIP_STAMP_PATH, "w", encoding="utf-8") as f:
+            f.write(remote_stamp)
     log("Static GTFS data downloaded.")
     return True
 
@@ -384,11 +420,15 @@ def main() -> None:
             next_update = now + timedelta(seconds=interval_seconds)
 
             messages = []
+            counts = []
             for stop_id in stop_ids:
-                arrivals = compute_arrivals(stop_id, raw_updates.get(stop_id, []), static_index, now)
+                raw = raw_updates.get(stop_id, [])
+                arrivals = compute_arrivals(stop_id, raw, static_index, now)
+                counts.append(f"{stop_id}: {len(raw)} live update(s) -> {len(arrivals)} matched")
                 stop_name = static_index["stop_names"].get(stop_id, stop_id)
                 stop_code = static_index["stop_codes"].get(stop_id, "")
                 messages.extend(build_messages_for_stop(stop_id, stop_name, stop_code, arrivals, next_update))
+            log("; ".join(counts))
 
             mqtt_publish_multiple(
                 messages,
