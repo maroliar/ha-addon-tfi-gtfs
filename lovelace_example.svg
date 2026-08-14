@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 372" width="460" height="372" role="img" aria-label="TFI GTFS dashboard card showing Heuston Station upcoming arrivals">
+  <defs>
+    <style>
+      .title { font: 700 16px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #eef0f2; }
+      .meta  { font: 400 12.5px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #9aa1ab; }
+      .r1    { font: 650 14px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #eef0f2; }
+      .r2    { font: 400 12.5px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #9aa1ab; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="460" height="372" rx="18" fill="#0d0f13"/>
+  <rect x="30" y="30" width="400" height="312" rx="14" fill="#1b1e24" stroke="#2a2e36" stroke-width="1"/>
+
+  <text x="50" y="64" class="title">Heuston Station (4320)</text>
+  <text x="50" y="84" class="meta">Next update: 13:43:35</text>
+
+  <!-- item 1 -->
+  <rect x="50" y="102" width="3" height="36" fill="#1976d2"/>
+  <text x="62" y="117" class="r1">S2 → Irishtown</text>
+  <text x="62" y="134" class="r2">ETA: 2 min · on time</text>
+
+  <!-- item 2 -->
+  <rect x="50" y="148" width="3" height="36" fill="#1976d2"/>
+  <text x="62" y="163" class="r1">4 → Monkstown Ave</text>
+  <text x="62" y="180" class="r2">ETA: 17 min · on time</text>
+
+  <!-- item 3 -->
+  <rect x="50" y="194" width="3" height="36" fill="#1976d2"/>
+  <text x="62" y="209" class="r1">S2 → Irishtown</text>
+  <text x="62" y="226" class="r2">ETA: 17 min · on time</text>
+
+  <!-- item 4 -->
+  <rect x="50" y="240" width="3" height="36" fill="#1976d2"/>
+  <text x="62" y="255" class="r1">4 → Monkstown Ave</text>
+  <text x="62" y="272" class="r2">ETA: 29 min · on time</text>
+
+  <!-- item 5 -->
+  <rect x="50" y="286" width="3" height="36" fill="#1976d2"/>
+  <text x="62" y="301" class="r1">S2 → Irishtown</text>
+  <text x="62" y="318" class="r2">ETA: 32 min · on time</text>
+</svg>

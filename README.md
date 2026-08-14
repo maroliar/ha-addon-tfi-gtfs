@@ -15,7 +15,7 @@ person's commute).
 ## Example
 
 <p align="center">
-  <img src="lovelace_example.png" width="500" alt="TFI GTFS dashboard card example">
+  <img src="lovelace_example.svg" width="380" alt="TFI GTFS dashboard card example">
 </p>
 
 ## Data source and attribution
@@ -136,62 +136,38 @@ Note: only **one** realtime request is made per poll regardless of how many
 > (lowercased, e.g. `sensor.tfi_gtfs_8220db004320`).
 
 The sensor's state is just the next arrival's timestamp; the full list of
-upcoming arrivals lives in its `upcoming` attribute. This card requires the
-[html-template-card](https://github.com/PiotrMachowski/lovelace-html-template-card)
-custom card from HACS (the same one used by
-[LeapCard Balance](https://github.com/maroliar/ha-addon-leapcard-balance)):
+upcoming arrivals lives in its `upcoming` attribute. This uses Home
+Assistant's built-in **Markdown** card - no HACS, no custom CSS:
 
 ```yaml
-type: grid
-cards:
-  - type: custom:html-template-card
-    ignore_line_breaks: true
-    entities:
-      - sensor.tfi_gtfs_8220db004320
-    content: >
-      <style>
-        body { font-family: sans-serif; padding: 20px; }
-        table { border-collapse: collapse; width: 100%; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
-        th { background-color: #1976D2; color: white; }
-        h2 { margin-bottom: 0.2em; }
-        p { margin: 0.2em 0; }
-      </style>
-      <h2>{{ state_attr('sensor.tfi_gtfs_8220db004320', 'stop_name') }} ({{ state_attr('sensor.tfi_gtfs_8220db004320', 'stop_code') }})</h2>
-      {%- set next_update = state_attr('sensor.tfi_gtfs_8220db004320', 'next_update') %}
-      <p><strong>Next update: </strong>{{ as_timestamp(next_update) | timestamp_custom('%H:%M:%S') if next_update else 'unknown' }}</p>
-      {%- set arrivals = state_attr('sensor.tfi_gtfs_8220db004320', 'upcoming') %}
-      {% if arrivals %}
-        <table>
-          <thead>
-            <tr>
-              <th>Route</th><th>Destination</th><th>ETA</th><th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for a in arrivals %}
-            <tr>
-              <td><b>{{ a.route }}</b></td>
-              <td>{{ a.headsign }}</td>
-              <td>{{ a.minutes_until }} min</td>
-              <td>{% if a.delay_minutes > 0 %}+{{ a.delay_minutes }} min{% elif a.delay_minutes < 0 %}{{ a.delay_minutes }} min{% else %}on time{% endif %}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% else %}
-        <p style="text-align:center;">No upcoming arrivals</p>
-      {% endif %}
-    column_span: 1
+type: markdown
+entity_id: sensor.tfi_gtfs_8220db004320
+content: |
+  {% set eid = 'sensor.tfi_gtfs_8220db004320' %}
+  **{{ state_attr(eid, 'stop_name') }}** ({{ state_attr(eid, 'stop_code') }})
+  Next update: {{ as_timestamp(state_attr(eid, 'next_update')) | timestamp_custom('%H:%M:%S') if state_attr(eid, 'next_update') else 'unknown' }}
+
+  {% for a in state_attr(eid, 'upcoming') or [] %}
+  > **{{ a.route }}** → {{ a.headsign }}<br>ETA: {{ a.minutes_until }} min · {% if a.delay_minutes > 0 %}+{{ a.delay_minutes }} min{% elif a.delay_minutes < 0 %}{{ a.delay_minutes }} min{% else %}on time{% endif %}
+  {% endfor %}
 ```
 
-Add one more entry under `cards:` (with its own `entities:`/`content:`,
-pointed at a different `sensor.tfi_gtfs_<stop_id>`) for each additional
-stop you want side by side in the same grid.
+`{% set eid = ... %}` at the top means the entity id only needs to be
+typed once - update that one line (and `entity_id:` above it) to monitor a
+different stop, instead of replacing `sensor.tfi_gtfs_8220db004320`
+throughout the whole template.
 
-`content: >` (not `|`) is fine here, unlike a Markdown card - raw HTML
-doesn't depend on preserved line breaks to render correctly, so YAML's
-folded style works.
+`entity_id:` isn't used inside the template itself - it tells Home
+Assistant which entity's state changes should trigger the card to
+re-render. Without it, the card can fail to notice when the sensor updates,
+since everything it reads comes from `state_attr()` rather than the
+entity's own state.
+
+`content: |` (not `>`) matters here - YAML's `>` folds single newlines into
+spaces, which would collapse the whole template onto one line before Jinja
+even sees it, breaking the Markdown syntax (`**bold**`, `>` blockquotes,
+etc). `|` preserves line breaks so each arrival renders as its own
+blockquote.
 
 `minutes_until` is a snapshot from the add-on's last poll, not a live
 countdown - it only changes when the add-on polls again (every
